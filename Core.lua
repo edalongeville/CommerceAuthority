@@ -823,7 +823,8 @@ end
 
 -- The cheapest reputation on the auction house: priced Forever writs sorted by cost per 100 reputation.
 -- { { writID, total, per100, rep, profession }, ... }, at most `max`. With onlyMyProfessions, only writs
--- whose item your professions make. Kept for 10 seconds: it looks up every writ's prices.
+-- whose item your professions make. Kept for 10 seconds: it looks up every writ's prices. Writs whose quest is in
+-- your log are left out on every call, not in the kept list, so one goes (or comes back, when abandoned) at once.
 local CACHE_SECONDS = 10
 local cache
 function ns.InvalidateCheapest()
@@ -856,15 +857,21 @@ function ns.CheapestWrits(max)
     cache = { key = key, time = now, list = list }
   end
   local result = {}
-  for index = 1, math.min(max or #cache.list, #cache.list) do
-    result[index] = cache.list[index]
+  for _, entry in ipairs(cache.list) do
+    if max and #result >= max then
+      break
+    end
+    if not ns.WritAccepted(entry.writID) then
+      result[#result + 1] = entry
+    end
   end
   return result
 end
 
 -- The cheapest NPCs to deliver to: for each customer, the priced writs it takes that you don't hold yet, and
 -- what buying them all costs per 100 reputation (one shopping list, one trip).
--- { { customer, writs = { cheapest-list entries }, total, rep, per100, have (writs of theirs you hold) }, ... },
+-- { { customer, writs = { cheapest-list entries }, total, rep, per100, have (writs of theirs you hold, in your bags
+-- or as quests) }, ... },
 -- cheapest first, at most `max`. Follows onlyMyProfessions like ns.CheapestWrits.
 function ns.CheapestCustomers(max, counts)
   counts = counts or ns.BagCounts()
@@ -887,7 +894,7 @@ function ns.CheapestCustomers(max, counts)
   for _, group in ipairs(groups) do
     group.per100 = group.total / group.rep * 100
     for _, writID in ipairs(ns.CustomerWrits(group.customer)) do
-      if (counts[writID] or 0) > 0 then
+      if (counts[writID] or 0) > 0 or ns.WritAccepted(writID) then
         group.have = group.have + 1
       end
     end

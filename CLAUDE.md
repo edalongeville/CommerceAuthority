@@ -54,7 +54,8 @@ Durotar Supply and Logistics (Horde, west of the Crossroads), currency Merchant'
   where 3402 may be another currency), the faction of the player's side (looked up by name in the reputation list
   first; the ID saved per side in `factionIDs` only for collapsed headers, because the ID APIs also answer for
   factions you aren't on), professions (`GetProfessions` or the skill list), writ reputation/cost, crate info and
-  fill options, bag counts, `ns.CheapestWrits` (cached 10 s; `ns.InvalidateCheapest`), `ns.CheapestCustomers`
+  fill options, bag counts, `ns.CheapestWrits` (cached 10 s; `ns.InvalidateCheapest`; writs whose
+  quest is in the log, `ns.WritAccepted`, are left out on every call), `ns.CheapestCustomers`
   (the cheapest list grouped by customer, minus writs in your bags: all priced writs averaged, which the user
   wants kept), `ns.CheapestZones` (those NPCs grouped by map); the window's ranking button `ns.CheapestMode()`
   (`cheapestBy` writ/npc/zone; the old `cheapestByNPC` is still read). `ns.CheapestCrates(max)` (2026-11-28,
