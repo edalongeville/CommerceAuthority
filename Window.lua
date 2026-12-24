@@ -292,6 +292,65 @@ local function CheapRow(index, parent)
   return row
 end
 
+-- The cheapest list's scroll bar, at the right of its rows: drag it, click its track or turn the wheel on it. Shown
+-- only while the list is longer than its rows, which are then BAR_SPACE narrower.
+local BAR_SPACE = 10
+local BAR_WIDTH = 6
+local BAR_MIN_THUMB = 16
+
+local function CheapBar(parent)
+  local bar = CreateFrame("Slider", nil, parent)
+  bar:SetOrientation("VERTICAL")
+  bar:SetSize(BAR_WIDTH, CHEAP_ROWS * 16)
+  bar:SetHitRectInsets(-3, -4, 0, 0) -- easier to grab than it is wide
+  local track = bar:CreateTexture(nil, "BACKGROUND")
+  track:SetAllPoints()
+  track:SetColorTexture(0, 0, 0, 0.4)
+  local thumb = bar:CreateTexture(nil, "ARTWORK")
+  thumb:SetColorTexture(ns.T.GOLD_DEEP[1], ns.T.GOLD_DEEP[2], ns.T.GOLD_DEEP[3], 0.9)
+  thumb:SetSize(BAR_WIDTH, BAR_MIN_THUMB)
+  bar:SetThumbTexture(thumb)
+  bar.thumb = thumb
+  bar:SetMinMaxValues(0, 0)
+  bar:SetValueStep(1)
+  if bar.SetObeyStepOnDrag then
+    bar:SetObeyStepOnDrag(true)
+  end
+  bar:SetValue(0)
+  bar:EnableMouseWheel(true)
+  bar:SetScript("OnMouseWheel", function(_, delta)
+    cheapOffset = math.max(cheapOffset - delta * CHEAP_STEP, 0)
+    Cheapest(ns.BagCounts())
+  end)
+  bar:SetScript("OnValueChanged", function(self, value)
+    local offset = math.floor(value + 0.5)
+    if self.updating or offset == cheapOffset then
+      return -- set by UpdateCheapBar, or still on the same row
+    end
+    cheapOffset = offset
+    Cheapest(ns.BagCounts())
+  end)
+  bar:Hide()
+  return bar
+end
+
+-- Fits the scroll bar to a list of `total` rows at cheapOffset.
+local function UpdateCheapBar(total)
+  local bar = window.cheapBar
+  local scrolls = total > CHEAP_ROWS
+  for _, row in ipairs(window.rows) do
+    row:SetWidth(scrolls and INNER - BAR_SPACE or INNER)
+  end
+  if scrolls then
+    bar.updating = true -- (SetMinMaxValues and SetValue call OnValueChanged)
+    bar.thumb:SetHeight(math.max(CHEAP_ROWS * 16 * CHEAP_ROWS / total, BAR_MIN_THUMB))
+    bar:SetMinMaxValues(0, total - CHEAP_ROWS)
+    bar:SetValue(cheapOffset)
+    bar.updating = false
+  end
+  bar:SetShown(scrolls)
+end
+
 -- Lays a cheapest row out for a writ (cost at the right edge) or an NPC (cost left of the Way button).
 local function CheapLayout(row, byNPC)
   row.way:SetShown(byNPC)
@@ -863,6 +922,8 @@ local function Create()
     row:SetPoint("TOPLEFT", PAD, -398 - (index - 1) * 16)
     window.rows[index] = row
   end
+  window.cheapBar = CheapBar(writs)
+  window.cheapBar:SetPoint("TOPRIGHT", -PAD, -398)
   window.empty = Text(writs, "GameFontDisableSmall")
   window.empty:SetPoint("TOPLEFT", PAD + 2, -400)
   window.empty:SetPoint("RIGHT", -PAD, 0)
@@ -1332,7 +1393,7 @@ local function CharacterList(counts)
   end
 end
 
--- The cheapest list, scrolled by cheapOffset (mouse wheel); its heading says which rows show.
+-- The cheapest list, scrolled by cheapOffset (mouse wheel, scroll bar); its heading says which rows show.
 function Cheapest(counts)
   local shown
   local mode = ns.CheapestMode()
@@ -1349,6 +1410,7 @@ function Cheapest(counts)
   window.cheapHeading:SetText(total > CHEAP_ROWS
     and ("%s (%d-%d / %d)"):format(L["Cheapest reputation"], cheapOffset + 1, cheapOffset + CHEAP_ROWS, total)
     or L["Cheapest reputation"])
+  UpdateCheapBar(total)
   for index, row in ipairs(window.rows) do
     local entry = cheapest[cheapOffset + index]
     if shown then

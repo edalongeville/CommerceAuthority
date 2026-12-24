@@ -142,7 +142,7 @@ Durotar Supply and Logistics (Horde, west of the Crossroads), currency Merchant'
   coordinates), `window.tabs`, `ns.SelectWindowTab(key)` (saved in `windowTab`; "characters" since 2026-11-28:
   `window.charRows`, scrolled with the wheel, `window.charTotal`; the Writs tab's `window.route` button left of
   Deliveries). Writs: `window.deliveries` (writs
-  only), `window.rows` (By writ / NPC / zone; `cheapOffset`, scrolled with the wheel, accepted writs greyed). Crates: `window.favor`, `window.crateBags`, `window.fills`
+  only), `window.rows` (By writ / NPC / zone; `cheapOffset`, scrolled with the wheel or `window.cheapBar`, accepted writs greyed). Crates: `window.favor`, `window.crateBags`, `window.fills`
   (`ns.CratesToFill`), `window.rankRows` (`ns.CheapestCrates`, `rankList` rows scroll with the wheel),
   `window.rankBuy`. `ns.CheapestMode` maps an old saved "crate" to "writ".
 - `NPCs.lua`: the Writ NPCs window (`/aca npcs`, "All NPCs" button; `CommerceAuthorityNPCWindow`, position in
