@@ -832,12 +832,14 @@ function ns.InvalidateCheapest()
   cache = nil
 end
 
-function ns.HoldsWrit(writID, counts)
-  return (counts[writID] or 0) > 0 or ns.WritAccepted(writID)
+-- `held` from ns.HeldWrits (bags and the quests the log lists); the game is also asked by quest ID, for quests under
+-- folded headers.
+function ns.HoldsWrit(writID, held)
+  return held[writID] ~= nil or ns.WritAccepted(writID)
 end
 
 function ns.CheapestWrits(max, withHeld, counts)
-  counts = counts or ns.BagCounts()
+  local held = ns.HeldWrits(counts)
   local now = GetTime and GetTime() or 0
   local mine = DB().onlyMyProfessions and ns.PlayerProfessions() or nil
   local key = mine and "mine" or "all"
@@ -867,8 +869,9 @@ function ns.CheapestWrits(max, withHeld, counts)
     if max and #result >= max then
       break
     end
-    entry.held = ns.HoldsWrit(entry.writID, counts)
-    if withHeld or not entry.held then
+    entry.held = ns.HoldsWrit(entry.writID, held)
+    -- (turned in since the list was made: gone, not back as one to buy)
+    if (withHeld or not entry.held) and not ns.WritDone(entry.writID) then
       result[#result + 1] = entry
     end
   end
@@ -895,6 +898,7 @@ end
 
 function ns.CheapestCustomers(max, counts, withHeld)
   counts = counts or ns.BagCounts()
+  local held = ns.HeldWrits(counts)
   local groups, byKey = {}, {}
   for _, entry in ipairs(ns.CheapestWrits(nil, withHeld, counts)) do
     local customer = ns.WritCustomer(entry.writID)
@@ -918,7 +922,7 @@ function ns.CheapestCustomers(max, counts, withHeld)
   for _, group in ipairs(groups) do
     group.per100 = Per100(group)
     for _, writID in ipairs(ns.CustomerWrits(group.customer)) do
-      if ns.HoldsWrit(writID, counts) then
+      if ns.HoldsWrit(writID, held) then
         group.have = group.have + 1
       end
     end

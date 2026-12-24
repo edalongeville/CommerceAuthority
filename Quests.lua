@@ -349,8 +349,8 @@ function ns.WritAccepted(writID)
   local isOnQuest = C_QuestLog and C_QuestLog.IsOnQuest
   if questID and isOnQuest then
     local ok, on = pcall(isOnQuest, questID)
-    if ok then
-      return on == true
+    if ok and on == true then
+      return true
     end
   end
   return InLog(questID)
