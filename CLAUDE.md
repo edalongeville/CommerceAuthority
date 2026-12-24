@@ -54,10 +54,10 @@ Durotar Supply and Logistics (Horde, west of the Crossroads), currency Merchant'
   where 3402 may be another currency), the faction of the player's side (looked up by name in the reputation list
   first; the ID saved per side in `factionIDs` only for collapsed headers, because the ID APIs also answer for
   factions you aren't on), professions (`GetProfessions` or the skill list), writ reputation/cost, crate info and
-  fill options, bag counts, `ns.CheapestWrits` (cached 10 s; `ns.InvalidateCheapest`; writs whose
-  quest is in the log, `ns.WritAccepted`, are left out, or kept with `accepted` when `withAccepted`: the window greys them, plans and
+  fill options, bag counts, `ns.CheapestWrits` (cached 10 s; `ns.InvalidateCheapest`; writs you
+  hold in bags or quest log, `ns.HoldsWrit`, are left out, or kept with `held` when `withHeld`: the window greys them, plans and
   buy lists never take them), `ns.CheapestCustomers`
-  (the cheapest list grouped by customer, minus writs in your bags: all priced writs averaged, which the user
+  (the cheapest list grouped by customer, minus writs you hold: all priced writs averaged, which the user
   wants kept), `ns.CheapestZones` (those NPCs grouped by map); the window's ranking button `ns.CheapestMode()`
   (`cheapestBy` writ/npc/zone; the old `cheapestByNPC` is still read). `ns.CheapestCrates(max)` (2026-11-28,
   the user's request): every priced crate of `CRATE_ITEMS` / `SEALED_CRATE_ITEMS`, total = crate price + cheapest
@@ -142,7 +142,7 @@ Durotar Supply and Logistics (Horde, west of the Crossroads), currency Merchant'
   coordinates), `window.tabs`, `ns.SelectWindowTab(key)` (saved in `windowTab`; "characters" since 2026-11-28:
   `window.charRows`, scrolled with the wheel, `window.charTotal`; the Writs tab's `window.route` button left of
   Deliveries). Writs: `window.deliveries` (writs
-  only), `window.rows` (By writ / NPC / zone; `cheapOffset`, scrolled with the wheel or `window.cheapBar`, accepted writs greyed). Crates: `window.favor`, `window.crateBags`, `window.fills`
+  only), `window.rows` (By writ / NPC / zone; `cheapOffset`, scrolled with the wheel or `window.cheapBar`, held writs greyed). Crates: `window.favor`, `window.crateBags`, `window.fills`
   (`ns.CratesToFill`), `window.rankRows` (`ns.CheapestCrates`, `rankList` rows scroll with the wheel),
   `window.rankBuy`. `ns.CheapestMode` maps an old saved "crate" to "writ".
 - `NPCs.lua`: the Writ NPCs window (`/aca npcs`, "All NPCs" button; `CommerceAuthorityNPCWindow`, position in
