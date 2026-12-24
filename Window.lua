@@ -43,6 +43,10 @@ local SORT_HINT_SCROLL = {
 }
 local crateOffset = 0 -- the crate ranking scrolls (with the mouse wheel)
 local charOffset = 0 -- so does the character list
+local cheapOffset = 0 -- and the cheapest list, three rows a step (up to 150 writs)
+local CHEAP_STEP = 3
+local ACCEPTED = "|cff6a6a6a%s|r" -- writs whose quest you already have, in the cheapest list and its tooltips
+local Cheapest -- (counts): redraws the cheapest list, below
 local window
 
 -- "1 writ" / "5 writs" and the like.
@@ -112,6 +116,15 @@ end
 
 -- Cheapest list rows ---------------------------------------------------------------------------------
 
+-- Tooltip lines for the writs whose quest you have, greyed, with where each stands instead of its price.
+local function AcceptedLines(entries, held, indent)
+  for _, entry in ipairs(entries) do
+    local mine = held[entry.writID]
+    GameTooltip:AddDoubleLine(ACCEPTED:format(indent .. ns.WritItemName(entry.writID)),
+      ACCEPTED:format(mine and mine.ready and L["yours, ready"] or L["yours, needs the item"]))
+  end
+end
+
 local function CustomerTooltip(row)
   local group = row.group
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
@@ -124,8 +137,11 @@ local function CustomerTooltip(row)
     GameTooltip:AddDoubleLine(("%s |cff999999(%s, %d)|r"):format(ns.WritItemName(entry.writID, writ), ns.TierName(tier.name), entry.rep),
       ns.Money(entry.total), 1, 1, 1, 1, 1, 1)
   end
-  GameTooltip:AddLine(L["All %d: %s for %s reputation, %s per 100"]:format(#group.writs, ns.Money(group.total),
-    ns.Number(group.rep), ns.Money(group.per100)), 0.25, 1, 0.25)
+  AcceptedLines(group.accepted, ns.HeldWrits(), "")
+  if #group.writs > 0 then
+    GameTooltip:AddLine(L["All %d: %s for %s reputation, %s per 100"]:format(#group.writs, ns.Money(group.total),
+      ns.Number(group.rep), ns.Money(group.per100)), 0.25, 1, 0.25)
+  end
   if group.have > 0 then
     local text = group.have == 1 and L["You also hold 1 writ for %s: deliver it on the same trip."]:format(customer.name)
       or L["You also hold %d writs for %s: deliver them on the same trip."]:format(group.have, customer.name)
@@ -143,6 +159,7 @@ end
 
 local function ZoneTooltip(row)
   local zone = row.zone
+  local held = ns.HeldWrits()
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   GameTooltip:AddLine(zone.name)
   for _, group in ipairs(zone.npcs) do
@@ -154,9 +171,12 @@ local function ZoneTooltip(row)
       GameTooltip:AddDoubleLine(("  %s |cff999999(%s, %d)|r"):format(ns.WritItemName(entry.writID, writ), ns.TierName(tier.name), entry.rep),
         ns.Money(entry.total), 1, 1, 1, 1, 1, 1)
     end
+    AcceptedLines(group.accepted, held, "  ")
   end
-  GameTooltip:AddLine(L["All %d writs: %s for %s reputation, %s per 100"]:format(#zone.writs, ns.Money(zone.total),
-    ns.Number(zone.rep), ns.Money(zone.per100)), 0.25, 1, 0.25)
+  if #zone.writs > 0 then
+    GameTooltip:AddLine(L["All %d writs: %s for %s reputation, %s per 100"]:format(#zone.writs, ns.Money(zone.total),
+      ns.Number(zone.rep), ns.Money(zone.per100)), 0.25, 1, 0.25)
+  end
   if zone.have > 0 then
     local text = zone.have == 1 and L["You also hold 1 writ for NPCs here: deliver it on the same trip."]
       or L["You also hold %d writs for NPCs here: deliver them on the same trip."]:format(zone.have)
@@ -222,9 +242,15 @@ local function CheapRow(index, parent)
   row:SetScript("OnLeave", HideTooltip)
   row:EnableMouseWheel(true)
   row:SetScript("OnMouseWheel", function(self, delta)
-    if self.rankList then -- (the crate ranking scrolls; the writ lists show their top rows)
+    if self.rankList then
       crateOffset = math.max(crateOffset - delta, 0)
       ns.RefreshWindow()
+      return
+    end
+    cheapOffset = math.max(cheapOffset - delta * CHEAP_STEP, 0)
+    Cheapest(ns.BagCounts())
+    if GameTooltip.IsOwned and GameTooltip:IsOwned(self) then
+      self:GetScript("OnEnter")(self) -- the tooltip follows the row's new writ
     end
   end)
   row:SetScript("OnClick", function(self)
@@ -244,7 +270,9 @@ local function CheapRow(index, parent)
       end
       return
     end
-    local entries = (self.zone and self.zone.writs) or (self.group and self.group.writs)
+    local list = self.zone or self.group
+    -- (every writ accepted: search what those still need)
+    local entries = list and (#list.writs > 0 and list.writs or list.accepted)
     if ns.AuctionHouseOpen() then
       local writIDs = {}
       for _, entry in ipairs(entries or {}) do
@@ -756,6 +784,7 @@ local function Create()
   end)
   mine:SetScript("OnClick", function(self)
     CommerceAuthorityDB.onlyMyProfessions = self:GetChecked() and true or false
+    cheapOffset = 0
     ns.InvalidateCheapest()
     ns.RefreshWindow()
   end)
@@ -766,6 +795,7 @@ local function Create()
   mode:SetPoint("TOPLEFT", PAD + 160, -373)
   mode:SetScript("OnClick", function(self)
     ns.SetCheapestMode(NEXT_MODE[ns.CheapestMode()])
+    cheapOffset = 0
     self:SetText(MODE_LABELS[ns.CheapestMode()])
     ns.RefreshWindow()
     if GameTooltip.IsOwned and GameTooltip:IsOwned(self) then
@@ -777,6 +807,7 @@ local function Create()
     GameTooltip:AddLine(MODE_LABELS[ns.CheapestMode()])
     GameTooltip:AddLine(MODE_HELP[ns.CheapestMode()], 1, 1, 1, true)
     GameTooltip:AddLine(L["Click to switch: by writ, by NPC, by zone."], 0.6, 0.6, 0.6)
+    GameTooltip:AddLine(L["(scroll for more)"], 0.6, 0.6, 0.6)
     GameTooltip:Show()
   end)
   mode:SetScript("OnLeave", HideTooltip)
@@ -1164,19 +1195,33 @@ local function Fills(counts)
   end
 end
 
--- "Spek Riverglades: 4 writs" with "1g 90s / 100", for the By NPC ranking. Returns how many are shown.
+-- Keeps the scroll place inside a cheapest list of `total` rows.
+local function ClampCheap(total)
+  cheapOffset = math.min(cheapOffset, math.max(total - CHEAP_ROWS, 0))
+end
+
+-- "Spek Riverglades: 4 writs" with "1g 90s / 100", for the By NPC ranking (greyed when you have the quests of all
+-- its writs). Returns how many there are.
 local function CheapestByNPC(counts)
-  local groups = ns.CheapestCustomers(CHEAP_ROWS, counts)
+  local groups = ns.CheapestCustomers(nil, counts, true)
+  ClampCheap(#groups)
   for index, row in ipairs(window.rows) do
-    local group = groups[index]
+    local group = groups[cheapOffset + index]
     row.writID, row.zone = nil, nil
     CheapLayout(row, true)
     if group then
       row.group = group
-      local what = #group.writs == 1 and ns.WRITS[group.writs[1].writID][3] or Writs(#group.writs)
-      row.name:SetText(("%s |cff999999%s|r: %s"):format(group.customer.name, ns.MapName(group.customer.mapID),
-        what))
-      row.cost:SetText(("%s |cff999999· %s / 100|r"):format(ns.ShortMoney(group.total), ns.ShortMoney(group.per100)))
+      local taken = #group.writs == 0
+      local writs = taken and group.accepted or group.writs
+      local what = #writs == 1 and ns.WRITS[writs[1].writID][3] or Writs(#writs)
+      if taken then
+        row.name:SetText(ACCEPTED:format(("%s %s: %s"):format(group.customer.name, ns.MapName(group.customer.mapID), what)))
+        row.cost:SetText(ACCEPTED:format(ns.ShortMoney(group.per100) .. " / 100"))
+      else
+        row.name:SetText(("%s |cff999999%s|r: %s"):format(group.customer.name, ns.MapName(group.customer.mapID),
+          what))
+        row.cost:SetText(("%s |cff999999· %s / 100|r"):format(ns.ShortMoney(group.total), ns.ShortMoney(group.per100)))
+      end
       row:Show()
     else
       row.group = nil
@@ -1186,18 +1231,27 @@ local function CheapestByNPC(counts)
   return #groups
 end
 
--- "Tanaris: 3 NPCs, 5 writs" with "1g 20s / 100", for the By zone ranking. Returns how many are shown.
+-- "Tanaris: 3 NPCs, 5 writs" with "1g 20s / 100", for the By zone ranking (greyed when you have the quests of all
+-- its writs). Returns how many there are.
 local function CheapestByZone(counts)
-  local zones = ns.CheapestZones(CHEAP_ROWS, counts)
+  local zones = ns.CheapestZones(nil, counts, true)
+  ClampCheap(#zones)
   for index, row in ipairs(window.rows) do
-    local zone = zones[index]
+    local zone = zones[cheapOffset + index]
     row.writID, row.group = nil, nil
     CheapLayout(row, true)
     if zone then
       row.zone = zone
-      local npcs = #zone.npcs == 1 and L["1 NPC"] or L["%d NPCs"]:format(#zone.npcs)
-      row.name:SetText(("%s|cff999999:|r %s, %s"):format(zone.name, npcs, Writs(#zone.writs)))
-      row.cost:SetText(("%s |cff999999· %s / 100|r"):format(ns.ShortMoney(zone.total), ns.ShortMoney(zone.per100)))
+      local taken = #zone.writs == 0
+      local count = taken and #zone.npcs or zone.buyNPCs
+      local npcs = count == 1 and L["1 NPC"] or L["%d NPCs"]:format(count)
+      if taken then
+        row.name:SetText(ACCEPTED:format(("%s: %s, %s"):format(zone.name, npcs, Writs(#zone.accepted))))
+        row.cost:SetText(ACCEPTED:format(ns.ShortMoney(zone.per100) .. " / 100"))
+      else
+        row.name:SetText(("%s|cff999999:|r %s, %s"):format(zone.name, npcs, Writs(#zone.writs)))
+        row.cost:SetText(("%s |cff999999· %s / 100|r"):format(ns.ShortMoney(zone.total), ns.ShortMoney(zone.per100)))
+      end
       row:Show()
     else
       row.zone = nil
@@ -1278,7 +1332,8 @@ local function CharacterList(counts)
   end
 end
 
-local function Cheapest(counts)
+-- The cheapest list, scrolled by cheapOffset (mouse wheel); its heading says which rows show.
+function Cheapest(counts)
   local shown
   local mode = ns.CheapestMode()
   if mode == "zone" then
@@ -1286,9 +1341,16 @@ local function Cheapest(counts)
   elseif mode == "npc" then
     shown = CheapestByNPC(counts)
   end
-  local cheapest = shown and {} or ns.CheapestWrits(CHEAP_ROWS)
+  local cheapest = shown and {} or ns.CheapestWrits(nil, true)
+  if not shown then
+    ClampCheap(#cheapest)
+  end
+  local total = shown or #cheapest
+  window.cheapHeading:SetText(total > CHEAP_ROWS
+    and ("%s (%d-%d / %d)"):format(L["Cheapest reputation"], cheapOffset + 1, cheapOffset + CHEAP_ROWS, total)
+    or L["Cheapest reputation"])
   for index, row in ipairs(window.rows) do
-    local entry = cheapest[index]
+    local entry = cheapest[cheapOffset + index]
     if shown then
       -- laid out by CheapestByNPC
     elseif entry then
@@ -1297,15 +1359,21 @@ local function Cheapest(counts)
       CheapLayout(row, false)
       row.group, row.zone = nil, nil
       row.writID = entry.writID
-      row.name:SetText(("%s |cff999999(%s, %d)|r"):format(ns.WritItemName(entry.writID, writ), ns.TierName(tier.name), entry.rep))
-      row.cost:SetText(("%s |cff999999/ 100|r"):format(ns.Money(entry.per100)))
+      local name, level = ns.WritItemName(entry.writID, writ), ns.TierName(tier.name)
+      if entry.accepted then
+        row.name:SetText(ACCEPTED:format(("%s (%s, %d)"):format(name, level, entry.rep)))
+        row.cost:SetText(ACCEPTED:format(ns.Money(entry.per100) .. " / 100"))
+      else
+        row.name:SetText(("%s |cff999999(%s, %d)|r"):format(name, level, entry.rep))
+        row.cost:SetText(("%s |cff999999/ 100|r"):format(ns.Money(entry.per100)))
+      end
       row:Show()
     else
       row.writID, row.group, row.zone = nil, nil, nil
       row:Hide()
     end
   end
-  if (shown or #cheapest) > 0 then
+  if total > 0 then
     window.empty:SetText("")
   elseif #ns.PriceSourceNames() == 0 then
     window.empty:SetText(L["Install Auctionator, TradeSkillMaster or Auctioneer to see auction prices."])

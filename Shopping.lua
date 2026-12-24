@@ -143,7 +143,7 @@ function ns.CreateZoneBuyList(zone)
     return false
   end
   Say(L["shopping list \"%s\": %d writs for %d NPCs in %s, about %s reputation, about %s in all."]:format(
-    ns.SHOPPING_LIST, #zone.writs, #zone.npcs, zone.name, ns.Number(zone.rep), ns.Money(zone.total)))
+    ns.SHOPPING_LIST, #zone.writs, zone.buyNPCs, zone.name, ns.Number(zone.rep), ns.Money(zone.total)))
   return true
 end
 
